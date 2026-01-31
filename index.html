@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Đua Ngựa Đồng Lòng</title>
+    <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
+    <style>
+        body { margin: 0; background: #000; overflow: hidden; font-family: 'Arial', sans-serif; touch-action: none; }
+        
+        /* Giao diện chính */
+        #game-container { height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; background: radial-gradient(circle, #1a1a1a, #000); }
+
+        #title { color: gold; font-size: 1.5rem; margin-bottom: 20px; text-transform: uppercase; letter-spacing: 2px; text-align: center; }
+
+        /* Đường đua */
+        #track { position: relative; width: 95%; height: 180px; border-bottom: 4px solid #444; background: rgba(255,255,255,0.05); margin-bottom: 40px; }
+        #horse { position: absolute; bottom: 10px; left: 0; width: 140px; transition: left 0.3s linear; z-index: 2; }
+
+        /* Thanh Tiến Trình */
+        #bar-box { width: 85%; height: 30px; background: #222; border-radius: 15px; border: 2px solid gold; overflow: hidden; position: relative; }
+        #progress-bar { width: 0%; height: 100%; background: linear-gradient(90deg, #ff8c00, #ffecb3); box-shadow: 0 0 15px #ff8c00; transition: width 0.3s; }
+        #count-text { position: absolute; width: 100%; text-align: center; color: white; line-height: 30px; font-weight: bold; font-size: 14px; }
+
+        /* Màn hình kết thúc */
+        #overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: black; display: none; z-index: 1000; flex-direction: column; justify-content: center; align-items: center; }
+        #fireworks-canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
+        #end-msg { position: relative; color: #fff; font-size: 4rem; font-weight: bold; text-align: center; z-index: 1001; }
+
+        .tap-hint { color: #888; margin-top: 20px; font-size: 0.9rem; animation: blink 1s infinite; }
+        @keyframes blink { 50% { opacity: 0; } }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <div id="title">Cùng chạm để ngựa phi!</div>
+    
+    <div id="track">
+        <img id="horse" src="https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExNHJ6bmZ6bmZ6bmZ6bmZ6bmZ6bmZ6bmZ6bmZ6bmZ6bmZ6bmZ6bmZ6JmVwPXYxX2ludGVybmFsX2dpZl9ieV9pZCZjdD1n/2zom8H9G33BvM99T7N/giphy.gif">
+    </div>
+
+    <div id="bar-box">
+        <div id="progress-bar"></div>
+        <div id="count-text"><span id="current">0</span> / 2500</div>
+    </div>
+
+    <div class="tap-hint">TAP VÀO MÀN HÌNH</div>
+</div>
+
+<div id="overlay">
+    <canvas id="fireworks-canvas"></canvas>
+    <div id="end-msg">Ready, Gooooooo</div>
+</div>
+
+<script>
+    // LƯU Ý: Thay URL này bằng link Render của bạn sau khi deploy
+    const socket = io('http://localhost:3000'); 
+    const GOAL = 2500;
+
+    const horse = document.getElementById('horse');
+    const progressBar = document.getElementById('progress-bar');
+    const currentText = document.getElementById('current');
+    const overlay = document.getElementById('overlay');
+
+    // Sự kiện Tap
+    window.addEventListener('pointerdown', () => {
+        socket.emit('sendTap');
+    });
+
+    // Cập nhật từ server
+    socket.on('updateData', (total) => {
+        let percent = (total / GOAL) * 100;
+        if (percent > 100) percent = 100;
+
+        currentText.innerText = total;
+        progressBar.style.width = percent + '%';
+        
+        const trackWidth = document.getElementById('track').offsetWidth;
+        horse.style.left = (percent / 100) * (trackWidth - 140) + 'px';
+
+        if (total >= GOAL) {
+            showVictory();
+        }
+    });
+
+    function showVictory() {
+        overlay.style.display = 'flex';
+        initFireworks();
+    }
+
+    // Hiệu ứng pháo hoa
+    function initFireworks() {
+        const canvas = document.getElementById('fireworks-canvas');
+        const ctx = canvas.getContext('2d');
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+        let particles = [];
+
+        class Particle {
+            constructor(x, y) {
+                this.x = x; this.y = y;
+                this.color = `hsl(${Math.random() * 360}, 100%, 50%)`;
+                this.v = { x: (Math.random() - 0.5) * 10, y: (Math.random() - 0.5) * 10 };
+                this.a = 1;
+            }
+            draw() {
+                ctx.globalAlpha = this.a;
+                ctx.beginPath(); ctx.arc(this.x, this.y, 3, 0, Math.PI*2);
+                ctx.fillStyle = this.color; ctx.fill();
+            }
+            update() {
+                this.x += this.v.x; this.y += this.v.y; this.a -= 0.01;
+            }
+        }
+
+        function anim() {
+            ctx.fillStyle = 'rgba(0,0,0,0.1)';
+            ctx.fillRect(0,0,canvas.width,canvas.height);
+            if(Math.random() < 0.2) {
+                let x = Math.random()*canvas.width, y = Math.random()*canvas.height/2;
+                for(let i=0; i<30; i++) particles.push(new Particle(x,y));
+            }
+            particles.forEach((p, i) => {
+                p.update(); p.draw();
+                if(p.a <= 0) particles.splice(i, 1);
+            });
+            requestAnimationFrame(anim);
+        }
+        anim();
+    }
+</script>
+</body>
+</html>
